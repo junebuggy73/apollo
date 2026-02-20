@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Error Handling — Apollo Client React Simplified</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-okaidia.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<header class="site-header">
+  <button class="hamburger" aria-label="Toggle navigation">&#9776;</button>
+  <a href="index.html" class="logo">Apollo Client</a>
+</header>
+
+<div class="overlay"></div>
+
+<aside class="sidebar">
+  <nav>
+    <div class="nav-group">
+      <div class="nav-group-title">Getting Started</div>
+      <a href="index.html">Quick Start</a>
+    </div>
+    <div class="nav-group">
+      <div class="nav-group-title">Core</div>
+      <a href="queries.html">Queries</a>
+      <a href="mutations.html">Mutations</a>
+      <a href="caching.html">Caching</a>
+    </div>
+    <div class="nav-group">
+      <div class="nav-group-title">Advanced</div>
+      <a href="pagination.html">Pagination</a>
+      <a href="error-handling.html" class="active">Error Handling</a>
+      <a href="authentication.html">Authentication</a>
+      <a href="recipes.html">Recipes</a>
+    </div>
+  </nav>
+</aside>
+
+<main class="main"><div class="content">
+
+  <h1>Error Handling</h1>
+  <p class="subtitle">Handling GraphQL and network errors gracefully.</p>
+
+  <!-- ───────────────────────────────────────── -->
+  <h2>GraphQL Errors vs Network Errors</h2>
+
+  <p>Apollo Client distinguishes between two categories of errors. GraphQL errors arrive inside the <code>errors</code> array of an otherwise successful HTTP 200 response -- the server understood the request but parts of the resolution failed. Network errors mean the HTTP request itself never completed, due to connectivity loss, a server crash, or a non-200 status code.</p>
+
+  <p>A single response can contain <strong>both</strong> partial data and GraphQL errors:</p>
+
+<pre><code class="language-json">{
+  "data": {
+    "user": {
+      "id": "1",
+      "name": "Ada Lovelace",
+      "secretField": null
+    }
+  },
+  "errors": [
+    {
+      "message": "Not authorized to access User.secretField",
+      "path": ["user", "secretField"],
+      "extensions": { "code": "FORBIDDEN" }
+    }
+  ]
+}</code></pre>
+
+  <table>
+    <thead>
+      <tr>
+        <th></th>
+        <th>GraphQL Errors</th>
+        <th>Network Errors</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>Source</strong></td>
+        <td><code>response.errors</code> array</td>
+        <td>No response received</td>
+      </tr>
+      <tr>
+        <td><strong>HTTP Status</strong></td>
+        <td>Usually 200</td>
+        <td>4xx / 5xx or no connection</td>
+      </tr>
+      <tr>
+        <td><strong>Partial Data</strong></td>
+        <td>Possible</td>
+        <td>Never</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <!-- ───────────────────────────────────────── -->
+  <h2>errorPolicy</h2>
+
+  <p>The <code>errorPolicy</code> option controls how GraphQL errors interact with your component's <code>data</code> and <code>error</code> fields.</p>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Policy</th>
+        <th><code>error</code></th>
+        <th><code>data</code></th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>"none"</code> (default)</td>
+        <td>Set on any GraphQL error</td>
+        <td><code>undefined</code></td>
+      </tr>
+      <tr>
+        <td><code>"all"</code></td>
+        <td>Set on any GraphQL error</td>
+        <td>Populated with partial results</td>
+      </tr>
+      <tr>
+        <td><code>"ignore"</code></td>
+        <td>Never set</td>
+        <td>Populated with partial results</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <p>Use <code>"all"</code> when you want to render whatever data the server could resolve while still surfacing errors to the user:</p>
+
+<pre><code class="language-jsx">import { gql, useQuery } from "@apollo/client";
+
+const USER_PROFILE = gql`
+  query UserProfile($id: ID!) {
+    user(id: $id) {
+      id
+      name
+      email
+      secretField
+    }
+  }
+`;
+
+function UserProfile({ userId }) {
+  const { data, loading, error } = useQuery(USER_PROFILE, {
+    variables: { id: userId },
+    errorPolicy: "all",
+  });
+
+  if (loading) return &lt;p&gt;Loading...&lt;/p&gt;;
+
+  return (
+    &lt;div&gt;
+      {error &amp;&amp; (
+        &lt;aside className="warning-banner"&gt;
+          {error.graphQLErrors.map(({ message }, i) =&gt; (
+            &lt;p key={i}&gt;{message}&lt;/p&gt;
+          ))}
+        &lt;/aside&gt;
+      )}
+
+      {data?.user &amp;&amp; (
+        &lt;div&gt;
+          &lt;h2&gt;{data.user.name}&lt;/h2&gt;
+          &lt;p&gt;{data.user.email}&lt;/p&gt;
+        &lt;/div&gt;
+      )}
+    &lt;/div&gt;
+  );
+}</code></pre>
+
+  <!-- ───────────────────────────────────────── -->
+  <h2>Global Error Handling with onError Link</h2>
+
+  <p>The <code>onError</code> link intercepts every error across your entire application, useful for logging, toast notifications, or authentication redirects.</p>
+
+<pre><code class="language-jsx">import {
+  ApolloClient,
+  InMemoryCache,
+  HttpLink,
+  from,
+} from "@apollo/client";
+import { onError } from "@apollo/client/link/error";
+
+const errorLink = onError(({ graphQLErrors, networkError }) =&gt; {
+  if (graphQLErrors) {
+    graphQLErrors.forEach(({ message, locations, path, extensions }) =&gt; {
+      console.error(
+        `[GraphQL error]: Message: ${message}, Path: ${path}, Code: ${extensions?.code}`
+      );
+
+      // Redirect to login on auth errors
+      if (extensions?.code === "UNAUTHENTICATED") {
+        window.location.href = "/login";
+      }
+    });
+  }
+
+  if (networkError) {
+    console.error(`[Network error]: ${networkError.message}`);
+  }
+});
+
+const httpLink = new HttpLink({
+  uri: "https://api.example.com/graphql",
+});
+
+const client = new ApolloClient({
+  link: from([errorLink, httpLink]),
+  cache: new InMemoryCache(),
+});</code></pre>
+
+  <!-- ───────────────────────────────────────── -->
+  <h2>Loading State Patterns</h2>
+
+  <p>A small wrapper component keeps your query consumers focused on the happy path by handling loading and error states in one place.</p>
+
+<pre><code class="language-jsx">function QueryResult({ loading, error, data, children }) {
+  if (loading) {
+    return (
+      &lt;div className="loading-skeleton"&gt;
+        &lt;p&gt;Loading...&lt;/p&gt;
+      &lt;/div&gt;
+    );
+  }
+
+  if (error) {
+    return (
+      &lt;div className="error-panel"&gt;
+        &lt;h3&gt;Something went wrong&lt;/h3&gt;
+        &lt;p&gt;{error.message}&lt;/p&gt;
+        {error.networkError &amp;&amp; (
+          &lt;p className="hint"&gt;Check your network connection and try again.&lt;/p&gt;
+        )}
+      &lt;/div&gt;
+    );
+  }
+
+  if (!data) return null;
+
+  return children(data);
+}</code></pre>
+
+  <p>Use it to wrap any query and only deal with the data:</p>
+
+<pre><code class="language-jsx">function BookList() {
+  const result = useQuery(GET_BOOKS);
+
+  return (
+    &lt;QueryResult {...result}&gt;
+      {(data) =&gt; (
+        &lt;ul&gt;
+          {data.books.map((book) =&gt; (
+            &lt;li key={book.id}&gt;{book.title}&lt;/li&gt;
+          ))}
+        &lt;/ul&gt;
+      )}
+    &lt;/QueryResult&gt;
+  );
+}</code></pre>
+
+</div></main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/prism.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-bash.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-jsx.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-typescript.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-graphql.min.js"></script>
+<script src="js/nav.js"></script>
+</body></html>

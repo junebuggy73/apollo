@@ -1,26 +1,141 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <link rel="stylesheet" href="style.css">
-    <title>JS Library Documentation</title>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Quick Start — Apollo Client React Simplified</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-okaidia.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-    <header>
-        <h1>JavaScript Library Documentation</h1>
-    </header>
-    <main>
-        <section>
-            <h2>Getting Started</h2>
-            <p>Welcome to the documentation for our JavaScript library.</p>
-        </section>
-        <section>
-            <h2>Usage</h2>
-            <pre><code>import { feature } from 'your-library';
-feature();
-</code></pre>
-        </section>
-    </main>
+
+<header class="site-header">
+  <button class="hamburger" aria-label="Toggle navigation">&#9776;</button>
+  <a href="index.html" class="logo">Apollo Client</a>
+</header>
+
+<div class="overlay"></div>
+
+<aside class="sidebar">
+  <nav>
+    <div class="nav-group">
+      <div class="nav-group-title">Getting Started</div>
+      <a href="index.html" class="active">Quick Start</a>
+    </div>
+    <div class="nav-group">
+      <div class="nav-group-title">Core</div>
+      <a href="queries.html">Queries</a>
+      <a href="mutations.html">Mutations</a>
+      <a href="caching.html">Caching</a>
+    </div>
+    <div class="nav-group">
+      <div class="nav-group-title">Advanced</div>
+      <a href="pagination.html">Pagination</a>
+      <a href="error-handling.html">Error Handling</a>
+      <a href="authentication.html">Authentication</a>
+      <a href="recipes.html">Recipes</a>
+    </div>
+  </nav>
+</aside>
+
+<main class="main">
+  <div class="content">
+
+    <h1>Quick Start</h1>
+    <p class="subtitle">Get productive with Apollo Client in 5 minutes.</p>
+
+    <h2>Install</h2>
+    <div class="install"><span class="prompt">$ </span>npm install @apollo/client graphql</div>
+
+    <h2>Create a Client</h2>
+    <p>Initialize an <code>ApolloClient</code> instance with your GraphQL endpoint and an in-memory cache.</p>
+    <pre><code class="language-jsx">import { ApolloClient, InMemoryCache, HttpLink } from "@apollo/client";
+
+const client = new ApolloClient({
+  link: new HttpLink({
+    uri: "https://api.example.com/graphql",
+  }),
+  cache: new InMemoryCache(),
+});</code></pre>
+
+    <h2>Connect to React</h2>
+    <p>Wrap your component tree with <code>ApolloProvider</code> so every component can access the client.</p>
+    <pre><code class="language-jsx">import React from "react";
+import ReactDOM from "react-dom/client";
+import { ApolloProvider } from "@apollo/client";
+import App from "./App";
+
+const root = ReactDOM.createRoot(document.getElementById("root"));
+
+root.render(
+  &lt;ApolloProvider client={client}&gt;
+    &lt;App /&gt;
+  &lt;/ApolloProvider&gt;
+);</code></pre>
+
+    <h2>Your First Query</h2>
+    <p>Use the <code>useQuery</code> hook to fetch data and keep your UI in sync with the cache.</p>
+    <pre><code class="language-jsx">import { useQuery, gql } from "@apollo/client";
+
+const GET_TODOS = gql`
+  query GetTodos {
+    todos {
+      id
+      title
+      completed
+    }
+  }
+`;
+
+function TodoList() {
+  const { loading, error, data } = useQuery(GET_TODOS);
+
+  if (loading) return &lt;p&gt;Loading...&lt;/p&gt;;
+  if (error) return &lt;p&gt;Error: {error.message}&lt;/p&gt;;
+
+  return (
+    &lt;ul&gt;
+      {data.todos.map((todo) =&gt; (
+        &lt;li key={todo.id}&gt;
+          {todo.title} {todo.completed ? "(done)" : ""}
+        &lt;/li&gt;
+      ))}
+    &lt;/ul&gt;
+  );
+}
+
+export default TodoList;</code></pre>
+
+    <h2>What's Next</h2>
+    <div class="next-links">
+      <a href="queries.html" class="card">
+        <strong>Queries</strong>
+        <span>Learn useQuery options, variables, polling, and refetching.</span>
+      </a>
+      <a href="mutations.html" class="card">
+        <strong>Mutations</strong>
+        <span>Create, update, and delete data with useMutation.</span>
+      </a>
+      <a href="caching.html" class="card">
+        <strong>Caching</strong>
+        <span>Understand the InMemoryCache and how to customize it.</span>
+      </a>
+      <a href="recipes.html" class="card">
+        <strong>Recipes</strong>
+        <span>Common patterns for authentication, file uploads, and more.</span>
+      </a>
+    </div>
+
+  </div>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/prism.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-bash.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-jsx.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-typescript.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-graphql.min.js"></script>
+<script src="js/nav.js"></script>
 </body>
 </html>

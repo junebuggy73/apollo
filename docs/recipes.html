@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Recipes — Apollo Client React Simplified</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-okaidia.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<header class="site-header">
+  <button class="hamburger" aria-label="Toggle navigation">&#9776;</button>
+  <a href="index.html" class="logo">Apollo Client</a>
+</header>
+
+<div class="overlay"></div>
+
+<aside class="sidebar">
+  <nav>
+    <div class="nav-group">
+      <div class="nav-group-title">Getting Started</div>
+      <a href="index.html">Quick Start</a>
+    </div>
+    <div class="nav-group">
+      <div class="nav-group-title">Core</div>
+      <a href="queries.html">Queries</a>
+      <a href="mutations.html">Mutations</a>
+      <a href="caching.html">Caching</a>
+    </div>
+    <div class="nav-group">
+      <div class="nav-group-title">Advanced</div>
+      <a href="pagination.html">Pagination</a>
+      <a href="error-handling.html">Error Handling</a>
+      <a href="authentication.html">Authentication</a>
+      <a href="recipes.html" class="active">Recipes</a>
+    </div>
+  </nav>
+</aside>
+
+<main class="main"><div class="content">
+
+  <h1>Recipes</h1>
+  <p class="subtitle">Common patterns and solutions.</p>
+
+  <!-- Conditional Fetching with skip -->
+  <h2>Conditional Fetching with skip</h2>
+  <p>Pass <code>skip: true</code> to prevent a query from executing until a condition is met.</p>
+<pre><code class="language-jsx">import { gql, useQuery } from '@apollo/client';
+
+const GET_USER = gql`
+  query GetUser($id: ID!) {
+    user(id: $id) {
+      id
+      name
+      email
+    }
+  }
+`;
+
+function UserProfile({ userId }) {
+  const { data, loading } = useQuery(GET_USER, {
+    variables: { id: userId },
+    skip: !userId,
+  });
+
+  if (!userId) return &lt;p&gt;Select a user.&lt;/p&gt;;
+  if (loading) return &lt;p&gt;Loading...&lt;/p&gt;;
+
+  return &lt;h2&gt;{data.user.name}&lt;/h2&gt;;
+}</code></pre>
+
+  <!-- Polling -->
+  <h2>Polling</h2>
+  <p>Use <code>pollInterval</code> for simple polling, or <code>startPolling</code> / <code>stopPolling</code> for manual control.</p>
+<pre><code class="language-jsx">import { gql, useQuery } from '@apollo/client';
+
+const GET_FEED = gql`
+  query GetFeed {
+    feed {
+      id
+      title
+      createdAt
+    }
+  }
+`;
+
+// Simple: poll every 5 seconds
+function Feed() {
+  const { data, loading } = useQuery(GET_FEED, {
+    pollInterval: 5000,
+  });
+
+  if (loading) return &lt;p&gt;Loading...&lt;/p&gt;;
+
+  return (
+    &lt;ul&gt;
+      {data.feed.map((item) =&gt; (
+        &lt;li key={item.id}&gt;{item.title}&lt;/li&gt;
+      ))}
+    &lt;/ul&gt;
+  );
+}
+
+// Manual: start and stop polling
+function LiveFeed() {
+  const { data, loading, startPolling, stopPolling } = useQuery(GET_FEED);
+
+  useEffect(() =&gt; {
+    startPolling(3000);
+    return () =&gt; stopPolling();
+  }, [startPolling, stopPolling]);
+
+  if (loading) return &lt;p&gt;Loading...&lt;/p&gt;;
+
+  return (
+    &lt;div&gt;
+      &lt;button onClick={() =&gt; stopPolling()}&gt;Stop polling&lt;/button&gt;
+      &lt;ul&gt;
+        {data.feed.map((item) =&gt; (
+          &lt;li key={item.id}&gt;{item.title}&lt;/li&gt;
+        ))}
+      &lt;/ul&gt;
+    &lt;/div&gt;
+  );
+}</code></pre>
+
+  <!-- TypeScript -->
+  <h2>TypeScript</h2>
+  <p>Pass generic type parameters to <code>useQuery</code> and <code>useMutation</code> for full type safety on <code>data</code> and <code>variables</code>.</p>
+<pre><code class="language-typescript">import { gql, useQuery, useMutation } from '@apollo/client';
+
+// Define your data and variable shapes
+interface Todo {
+  id: string;
+  text: string;
+  completed: boolean;
+}
+
+interface GetTodosData {
+  todos: Todo[];
+}
+
+interface AddTodoData {
+  addTodo: Todo;
+}
+
+interface AddTodoVars {
+  text: string;
+}
+
+const GET_TODOS = gql`
+  query GetTodos {
+    todos {
+      id
+      text
+      completed
+    }
+  }
+`;
+
+const ADD_TODO = gql`
+  mutation AddTodo($text: String!) {
+    addTodo(text: $text) {
+      id
+      text
+      completed
+    }
+  }
+`;
+
+// Typed useQuery — data is GetTodosData | undefined
+const { data, loading } = useQuery&lt;GetTodosData&gt;(GET_TODOS);
+
+// Typed useMutation — mutate variables are type-checked
+const [addTodo] = useMutation&lt;AddTodoData, AddTodoVars&gt;(ADD_TODO);
+
+addTodo({ variables: { text: 'Buy groceries' } });</code></pre>
+
+  <!-- Default Options -->
+  <h2>Default Options</h2>
+  <p>Set <code>defaultOptions</code> on the client constructor to apply settings globally to all queries and mutations.</p>
+<pre><code class="language-jsx">import { ApolloClient, InMemoryCache } from '@apollo/client';
+
+const client = new ApolloClient({
+  uri: 'https://api.example.com/graphql',
+  cache: new InMemoryCache(),
+  defaultOptions: {
+    watchQuery: {
+      fetchPolicy: 'cache-and-network',
+      errorPolicy: 'all',
+    },
+    query: {
+      fetchPolicy: 'network-only',
+      errorPolicy: 'all',
+    },
+    mutate: {
+      errorPolicy: 'all',
+    },
+  },
+});</code></pre>
+
+</div></main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/prism.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-bash.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-jsx.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-typescript.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-graphql.min.js"></script>
+<script src="js/nav.js"></script>
+</body></html>

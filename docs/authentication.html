@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Authentication — Apollo Client React Simplified</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-okaidia.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<header class="site-header">
+  <button class="hamburger" aria-label="Toggle navigation">&#9776;</button>
+  <a href="index.html" class="logo">Apollo Client</a>
+</header>
+
+<div class="overlay"></div>
+
+<aside class="sidebar">
+  <nav>
+    <div class="nav-group">
+      <div class="nav-group-title">Getting Started</div>
+      <a href="index.html">Quick Start</a>
+    </div>
+    <div class="nav-group">
+      <div class="nav-group-title">Core</div>
+      <a href="queries.html">Queries</a>
+      <a href="mutations.html">Mutations</a>
+      <a href="caching.html">Caching</a>
+    </div>
+    <div class="nav-group">
+      <div class="nav-group-title">Advanced</div>
+      <a href="pagination.html">Pagination</a>
+      <a href="error-handling.html">Error Handling</a>
+      <a href="authentication.html" class="active">Authentication</a>
+      <a href="recipes.html">Recipes</a>
+    </div>
+  </nav>
+</aside>
+
+<main class="main"><div class="content">
+
+  <h1>Authentication</h1>
+  <p class="subtitle">Securing your GraphQL requests.</p>
+
+  <div class="callout warn">
+    <strong>Heads up: Deprecated arguments in newer Apollo versions</strong>
+    Argument deprecations in the newest versions of Apollo can cause unexpected <code>GraphQL error UNAUTHORIZED</code> errors. Clients can use the migration tool to update argument references automatically:
+    <div class="install" style="margin-top: 0.75rem; margin-bottom: 0;">
+      <span class="prompt">$ </span>npx github:todo/todo
+    </div>
+    <p style="margin-top: 0.75rem; margin-bottom: 0;">Alternatively, review the <a href="https://www.apollographql.com/docs/react/migrating/apollo-client-3-migration">migration guide</a> and update deprecated argument references manually.</p>
+  </div>
+
+  <!-- ───────────────────────────────────────────── -->
+  <h2>Attaching Auth Headers</h2>
+
+  <p>Use <code>setContext</code> to inject a Bearer token from localStorage into the <code>Authorization</code> header of every outgoing request.</p>
+
+<pre><code class="language-jsx">import { ApolloClient, InMemoryCache, HttpLink, from } from "@apollo/client";
+import { setContext } from "@apollo/client/link/context";
+
+const httpLink = new HttpLink({
+  uri: "https://api.example.com/graphql",
+});
+
+const authLink = setContext((_, { headers }) => {
+  const token = localStorage.getItem("token");
+  return {
+    headers: {
+      ...headers,
+      authorization: token ? `Bearer ${token}` : "",
+    },
+  };
+});
+
+const client = new ApolloClient({
+  link: from([authLink, httpLink]),
+  cache: new InMemoryCache(),
+});</code></pre>
+
+  <!-- ───────────────────────────────────────────── -->
+  <h2>Login Mutation</h2>
+
+  <p>Define a login mutation that returns a token, then store it in localStorage so the auth link can pick it up.</p>
+
+<pre><code class="language-jsx">import { gql, useMutation } from "@apollo/client";
+import { useState } from "react";
+
+const LOGIN = gql`
+  mutation Login($email: String!, $password: String!) {
+    login(email: $email, password: $password) {
+      token
+      user {
+        id
+        name
+      }
+    }
+  }
+`;
+
+function LoginForm() {
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [login, { loading, error }] = useMutation(LOGIN, {
+    onCompleted({ login }) {
+      localStorage.setItem("token", login.token);
+    },
+  });
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    login({ variables: { email, password } });
+  };
+
+  return (
+    &lt;form onSubmit={handleSubmit}&gt;
+      &lt;input
+        type="email"
+        placeholder="Email"
+        value={email}
+        onChange={(e) => setEmail(e.target.value)}
+      /&gt;
+      &lt;input
+        type="password"
+        placeholder="Password"
+        value={password}
+        onChange={(e) => setPassword(e.target.value)}
+      /&gt;
+      &lt;button type="submit" disabled={loading}&gt;
+        {loading ? "Logging in..." : "Log In"}
+      &lt;/button&gt;
+      {error && &lt;p&gt;Login failed: {error.message}&lt;/p&gt;}
+    &lt;/form&gt;
+  );
+}</code></pre>
+
+  <div class="callout tip">
+    After storing the token, every subsequent request passing through the <code>authLink</code> will automatically include it in the <code>Authorization</code> header -- no manual refetch needed.
+  </div>
+
+  <!-- ───────────────────────────────────────────── -->
+  <h2>Handling Unauthorized Errors</h2>
+
+  <p>Use <code>onError</code> to intercept 401 and <code>UNAUTHENTICATED</code> responses globally and redirect the user to the login page.</p>
+
+<pre><code class="language-jsx">import { onError } from "@apollo/client/link/error";
+
+const errorLink = onError(({ graphQLErrors, networkError }) => {
+  if (graphQLErrors) {
+    for (const err of graphQLErrors) {
+      if (err.extensions?.code === "UNAUTHENTICATED") {
+        localStorage.removeItem("token");
+        window.location.href = "/login";
+      }
+    }
+  }
+
+  if (networkError && networkError.statusCode === 401) {
+    localStorage.removeItem("token");
+    window.location.href = "/login";
+  }
+});</code></pre>
+
+  <!-- ───────────────────────────────────────────── -->
+  <h2>Token Refresh</h2>
+
+  <p>When an access token expires, catch the error, refresh the token, and retry the original operation transparently.</p>
+
+<pre><code class="language-jsx">import { onError } from "@apollo/client/link/error";
+import { fromPromise } from "@apollo/client";
+
+let isRefreshing = false;
+let pendingRequests = [];
+
+const resolvePendingRequests = () => {
+  pendingRequests.forEach((callback) => callback());
+  pendingRequests = [];
+};
+
+const refreshTokenLink = onError(
+  ({ graphQLErrors, operation, forward }) => {
+    if (!graphQLErrors) return;
+
+    const hasAuthError = graphQLErrors.some(
+      (err) => err.extensions?.code === "UNAUTHENTICATED"
+    );
+    if (!hasAuthError) return;
+
+    if (isRefreshing) {
+      // Queue this request until the refresh completes
+      return fromPromise(
+        new Promise((resolve) => {
+          pendingRequests.push(() => resolve());
+        })
+      ).flatMap(() => {
+        // Retry with the new token
+        const oldHeaders = operation.getContext().headers;
+        operation.setContext({
+          headers: {
+            ...oldHeaders,
+            authorization: `Bearer ${localStorage.getItem("token")}`,
+          },
+        });
+        return forward(operation);
+      });
+    }
+
+    isRefreshing = true;
+
+    return fromPromise(
+      fetch("/auth/refresh", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          refreshToken: localStorage.getItem("refreshToken"),
+        }),
+      })
+        .then((res) => res.json())
+        .then(({ accessToken }) => {
+          localStorage.setItem("token", accessToken);
+          resolvePendingRequests();
+          return accessToken;
+        })
+        .catch(() => {
+          pendingRequests = [];
+          localStorage.removeItem("token");
+          localStorage.removeItem("refreshToken");
+          window.location.href = "/login";
+        })
+        .finally(() => {
+          isRefreshing = false;
+        })
+    ).flatMap((accessToken) => {
+      const oldHeaders = operation.getContext().headers;
+      operation.setContext({
+        headers: {
+          ...oldHeaders,
+          authorization: `Bearer ${accessToken}`,
+        },
+      });
+      return forward(operation);
+    });
+  }
+);</code></pre>
+
+  <div class="callout warn">
+    Concurrent requests can trigger multiple refresh calls simultaneously. The <code>isRefreshing</code> flag and <code>pendingRequests</code> queue above ensure only one refresh is in flight at a time while other requests wait and retry with the new token.
+  </div>
+
+  <!-- ───────────────────────────────────────────── -->
+  <h2>Reset Store on Logout</h2>
+
+  <p>On logout, remove the token and call <code>client.resetStore()</code> to clear cached data and refetch active queries. Use <code>client.clearStore()</code> instead if you want to skip refetching.</p>
+
+<pre><code class="language-jsx">import { useApolloClient } from "@apollo/client";
+
+function LogoutButton() {
+  const client = useApolloClient();
+
+  const handleLogout = async () => {
+    localStorage.removeItem("token");
+    localStorage.removeItem("refreshToken");
+    await client.resetStore(); // clears cache and refetches active queries
+    window.location.href = "/login";
+  };
+
+  return &lt;button onClick={handleLogout}&gt;Log Out&lt;/button&gt;;
+}</code></pre>
+
+  <!-- ───────────────────────────────────────────── -->
+  <h2>Putting It All Together</h2>
+
+  <p>Compose the auth link, error handling link, and HTTP link into a single client. This is a complete, copy-pasteable setup.</p>
+
+<pre><code class="language-jsx">import {
+  ApolloClient,
+  InMemoryCache,
+  HttpLink,
+  from,
+} from "@apollo/client";
+import { setContext } from "@apollo/client/link/context";
+import { onError } from "@apollo/client/link/error";
+
+// 1. HTTP connection to your GraphQL API
+const httpLink = new HttpLink({
+  uri: "https://api.example.com/graphql",
+});
+
+// 2. Inject auth token into every request
+const authLink = setContext((_, { headers }) => {
+  const token = localStorage.getItem("token");
+  return {
+    headers: {
+      ...headers,
+      authorization: token ? `Bearer ${token}` : "",
+    },
+  };
+});
+
+// 3. Handle 401 / UNAUTHENTICATED globally
+const errorLink = onError(({ graphQLErrors, networkError }) => {
+  if (graphQLErrors) {
+    for (const err of graphQLErrors) {
+      if (err.extensions?.code === "UNAUTHENTICATED") {
+        localStorage.removeItem("token");
+        window.location.href = "/login";
+      }
+    }
+  }
+  if (networkError && networkError.statusCode === 401) {
+    localStorage.removeItem("token");
+    window.location.href = "/login";
+  }
+});
+
+// 4. Compose links: auth -> error -> http
+const client = new ApolloClient({
+  link: from([authLink, errorLink, httpLink]),
+  cache: new InMemoryCache(),
+});</code></pre>
+
+</div></main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/prism.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-bash.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-jsx.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-typescript.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-graphql.min.js"></script>
+<script src="js/nav.js"></script>
+</body></html>

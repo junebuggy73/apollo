@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Caching — Apollo Client React Simplified</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-okaidia.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<header class="site-header">
+  <button class="hamburger" aria-label="Toggle navigation">&#9776;</button>
+  <a href="index.html" class="logo">Apollo Client</a>
+</header>
+
+<div class="overlay"></div>
+
+<aside class="sidebar">
+  <nav>
+    <div class="nav-group">
+      <div class="nav-group-title">Getting Started</div>
+      <a href="index.html">Quick Start</a>
+    </div>
+    <div class="nav-group">
+      <div class="nav-group-title">Core</div>
+      <a href="queries.html">Queries</a>
+      <a href="mutations.html">Mutations</a>
+      <a href="caching.html" class="active">Caching</a>
+    </div>
+    <div class="nav-group">
+      <div class="nav-group-title">Advanced</div>
+      <a href="pagination.html">Pagination</a>
+      <a href="error-handling.html">Error Handling</a>
+      <a href="authentication.html">Authentication</a>
+      <a href="recipes.html">Recipes</a>
+    </div>
+  </nav>
+</aside>
+
+<main class="main"><div class="content">
+
+  <h1>Caching</h1>
+  <p class="subtitle">How Apollo Client normalizes and stores your data.</p>
+
+  <!-- ───────────────────────────────────────── -->
+  <h2>How Normalization Works</h2>
+
+  <p>When a query response arrives, Apollo Client splits every identifiable object out of the nested JSON tree and stores it in a flat lookup table. Each object is keyed by <code>__typename:id</code>, so the same entity is never duplicated no matter how many queries return it. Updates to one object are instantly visible everywhere it appears.</p>
+
+  <p>Server response:</p>
+
+  <pre><code class="language-json">{
+  "data": {
+    "todos": [
+      { "id": "1", "text": "Buy groceries", "completed": false, "__typename": "Todo" },
+      { "id": "2", "text": "Walk the dog", "completed": true, "__typename": "Todo" }
+    ]
+  }
+}</code></pre>
+
+  <p>Normalized cache representation:</p>
+
+  <pre><code>{
+  "Todo:1": { "id": "1", "text": "Buy groceries", "completed": false, "__typename": "Todo" },
+  "Todo:2": { "id": "2", "text": "Walk the dog",  "completed": true,  "__typename": "Todo" },
+  "ROOT_QUERY": {
+    "todos": [
+      { "__ref": "Todo:1" },
+      { "__ref": "Todo:2" }
+    ]
+  }
+}</code></pre>
+
+  <!-- ───────────────────────────────────────── -->
+  <h2>Cache IDs</h2>
+
+  <p>By default the cache identifies each object by combining its <code>__typename</code> with the <code>id</code> or <code>_id</code> field. If your schema uses a different unique key, override it with <code>keyFields</code> inside <code>typePolicies</code>.</p>
+
+  <pre><code class="language-jsx">import { InMemoryCache } from "@apollo/client";
+
+const cache = new InMemoryCache({
+  typePolicies: {
+    Product: {
+      // Use `sku` instead of `id` as the cache key
+      keyFields: ["sku"],
+    },
+    Person: {
+      // Composite key: "Person:{"firstName":"Jane","lastName":"Doe"}"
+      keyFields: ["firstName", "lastName"],
+    },
+  },
+});</code></pre>
+
+  <!-- ───────────────────────────────────────── -->
+  <h2>Reading from the Cache</h2>
+
+  <p>Use <code>readQuery</code> to pull an entire query result from the cache, or <code>readFragment</code> to read a single entity by its cache ID.</p>
+
+  <pre><code class="language-jsx">import { gql } from "@apollo/client";
+
+const GET_TODOS = gql`
+  query GetTodos {
+    todos {
+      id
+      text
+      completed
+    }
+  }
+`;
+
+// Read a full query result (returns null if not in cache)
+const data = client.readQuery({ query: GET_TODOS });
+console.log(data.todos);</code></pre>
+
+  <pre><code class="language-jsx">// Read a single entity by cache ID + fragment
+const todo = client.readFragment({
+  id: "Todo:1",
+  fragment: gql`
+    fragment MyTodo on Todo {
+      id
+      text
+      completed
+    }
+  `,
+});
+console.log(todo); // { id: "1", text: "Buy groceries", completed: false }</code></pre>
+
+  <!-- ───────────────────────────────────────── -->
+  <h2>Writing to the Cache</h2>
+
+  <p>Use <code>writeQuery</code> and <code>writeFragment</code> to insert or overwrite data in the cache manually. This is useful after a mutation when the server response alone is not enough to keep the cache consistent.</p>
+
+  <pre><code class="language-jsx">// Write a complete query result into the cache
+client.writeQuery({
+  query: GET_TODOS,
+  data: {
+    todos: [
+      { __typename: "Todo", id: "1", text: "Buy groceries", completed: true },
+      { __typename: "Todo", id: "2", text: "Walk the dog", completed: true },
+    ],
+  },
+});</code></pre>
+
+  <pre><code class="language-jsx">// Write a single entity via a fragment
+client.writeFragment({
+  id: "Todo:1",
+  fragment: gql`
+    fragment UpdateTodo on Todo {
+      completed
+    }
+  `,
+  data: {
+    completed: true,
+  },
+});</code></pre>
+
+  <!-- ───────────────────────────────────────── -->
+  <h2>cache.modify</h2>
+
+  <p>For surgical updates, <code>cache.modify</code> lets you rewrite individual fields without supplying a full object or fragment. You can also add or remove references from a cached list.</p>
+
+  <pre><code class="language-jsx">// Toggle a todo's completed status
+cache.modify({
+  id: "Todo:1",
+  fields: {
+    completed: (value) => !value,
+  },
+});</code></pre>
+
+  <pre><code class="language-jsx">import { Reference } from "@apollo/client";
+
+// Append a new todo reference to the cached list
+cache.modify({
+  id: "ROOT_QUERY",
+  fields: {
+    todos(existingRefs: Reference[] = [], { toReference }) {
+      const newTodoRef = toReference({
+        __typename: "Todo",
+        id: "3",
+      });
+      return [...existingRefs, newTodoRef];
+    },
+  },
+});</code></pre>
+
+  <!-- ───────────────────────────────────────── -->
+  <h2>When You Need Manual Cache Updates</h2>
+
+  <div class="callout warn">
+    <p>Apollo can automatically update existing objects in the cache when a mutation returns them, but it cannot guess structural changes. You need manual cache updates (via <code>update</code>, <code>writeQuery</code>, or <code>cache.modify</code>) in these scenarios:</p>
+    <ul>
+      <li><strong>Creating new items</strong> -- the new object is not yet referenced by any cached list.</li>
+      <li><strong>Deleting items</strong> -- the object still exists in cached lists until you explicitly remove the reference.</li>
+      <li><strong>Moving items between lists</strong> -- an update changes which query a record belongs to (e.g., changing a todo's status from active to completed when you cache those as separate queries).</li>
+    </ul>
+  </div>
+
+</div></main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/prism.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-bash.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-jsx.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-typescript.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-graphql.min.js"></script>
+<script src="js/nav.js"></script>
+</body></html>

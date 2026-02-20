@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Queries — Apollo Client React Simplified</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-okaidia.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<header class="site-header">
+  <button class="hamburger" aria-label="Toggle navigation">&#9776;</button>
+  <a href="index.html" class="logo">Apollo Client</a>
+</header>
+
+<div class="overlay"></div>
+
+<aside class="sidebar">
+  <nav>
+    <div class="nav-group">
+      <div class="nav-group-title">Getting Started</div>
+      <a href="index.html">Quick Start</a>
+    </div>
+    <div class="nav-group">
+      <div class="nav-group-title">Core</div>
+      <a href="queries.html" class="active">Queries</a>
+      <a href="mutations.html">Mutations</a>
+      <a href="caching.html">Caching</a>
+    </div>
+    <div class="nav-group">
+      <div class="nav-group-title">Advanced</div>
+      <a href="pagination.html">Pagination</a>
+      <a href="error-handling.html">Error Handling</a>
+      <a href="authentication.html">Authentication</a>
+      <a href="recipes.html">Recipes</a>
+    </div>
+  </nav>
+</aside>
+
+<main class="main"><div class="content">
+
+  <h1>Queries</h1>
+  <p class="subtitle">Fetching data with useQuery.</p>
+
+  <h2>Basic Query</h2>
+  <p>The <code>useQuery</code> hook executes a GraphQL query and returns <code>loading</code>, <code>error</code>, and <code>data</code> properties.</p>
+
+<pre><code class="language-graphql">const GET_DOGS = gql`
+  query GetDogs {
+    dogs {
+      id
+      name
+      breed
+    }
+  }
+`;</code></pre>
+
+<pre><code class="language-jsx">import { useQuery, gql } from '@apollo/client';
+
+const GET_DOGS = gql`
+  query GetDogs {
+    dogs {
+      id
+      name
+      breed
+    }
+  }
+`;
+
+function Dogs() {
+  const { loading, error, data } = useQuery(GET_DOGS);
+
+  if (loading) return &lt;p&gt;Loading...&lt;/p&gt;;
+  if (error) return &lt;p&gt;Error: {error.message}&lt;/p&gt;;
+
+  return (
+    &lt;ul&gt;
+      {data.dogs.map((dog) =&gt; (
+        &lt;li key={dog.id}&gt;
+          {dog.name} — {dog.breed}
+        &lt;/li&gt;
+      ))}
+    &lt;/ul&gt;
+  );
+}</code></pre>
+
+  <h2>Variables</h2>
+  <p>Pass a <code>variables</code> object as part of the options to parameterize your query.</p>
+
+<pre><code class="language-graphql">const GET_DOG = gql`
+  query GetDog($name: String!) {
+    dog(name: $name) {
+      id
+      name
+      breed
+    }
+  }
+`;</code></pre>
+
+<pre><code class="language-jsx">function Dog({ name }) {
+  const { loading, error, data } = useQuery(GET_DOG, {
+    variables: { name },
+  });
+
+  if (loading) return &lt;p&gt;Loading...&lt;/p&gt;;
+  if (error) return &lt;p&gt;Error: {error.message}&lt;/p&gt;;
+
+  return (
+    &lt;p&gt;
+      {data.dog.name} is a {data.dog.breed}.
+    &lt;/p&gt;
+  );
+}</code></pre>
+
+  <h2>Refetching</h2>
+  <p>Destructure <code>refetch</code> from <code>useQuery</code> to re-execute the query on demand.</p>
+
+<pre><code class="language-jsx">function Dogs() {
+  const { loading, error, data, refetch } = useQuery(GET_DOGS);
+
+  if (loading) return &lt;p&gt;Loading...&lt;/p&gt;;
+  if (error) return &lt;p&gt;Error: {error.message}&lt;/p&gt;;
+
+  return (
+    &lt;div&gt;
+      &lt;ul&gt;
+        {data.dogs.map((dog) =&gt; (
+          &lt;li key={dog.id}&gt;{dog.name}&lt;/li&gt;
+        ))}
+      &lt;/ul&gt;
+      &lt;button onClick={() =&gt; refetch()}&gt;Refetch&lt;/button&gt;
+    &lt;/div&gt;
+  );
+}</code></pre>
+
+  <h2>Polling</h2>
+  <p>Set <code>pollInterval</code> (in milliseconds) to automatically re-execute the query at a fixed interval. You can also call <code>startPolling</code> and <code>stopPolling</code> to control polling dynamically.</p>
+
+<pre><code class="language-jsx">function Dogs() {
+  const { loading, error, data } = useQuery(GET_DOGS, {
+    pollInterval: 5000,
+  });
+
+  if (loading) return &lt;p&gt;Loading...&lt;/p&gt;;
+  if (error) return &lt;p&gt;Error: {error.message}&lt;/p&gt;;
+
+  return (
+    &lt;ul&gt;
+      {data.dogs.map((dog) =&gt; (
+        &lt;li key={dog.id}&gt;{dog.name}&lt;/li&gt;
+      ))}
+    &lt;/ul&gt;
+  );
+}</code></pre>
+
+  <h2>Lazy Queries</h2>
+  <p>Use <code>useLazyQuery</code> when you want to execute a query in response to a user action rather than on component render.</p>
+
+<pre><code class="language-jsx">import { useLazyQuery, gql } from '@apollo/client';
+
+const SEARCH_QUERY = gql`
+  query Search($term: String!) {
+    search(term: $term) {
+      id
+      name
+    }
+  }
+`;
+
+function Search() {
+  const [term, setTerm] = useState('');
+  const [search, { loading, data }] = useLazyQuery(SEARCH_QUERY);
+
+  return (
+    &lt;div&gt;
+      &lt;input
+        value={term}
+        onChange={(e) =&gt; setTerm(e.target.value)}
+        placeholder="Search..."
+      /&gt;
+      &lt;button onClick={() =&gt; search({ variables: { term } })}&gt;
+        Search
+      &lt;/button&gt;
+      {loading &amp;&amp; &lt;p&gt;Searching...&lt;/p&gt;}
+      {data &amp;&amp; (
+        &lt;ul&gt;
+          {data.search.map((result) =&gt; (
+            &lt;li key={result.id}&gt;{result.name}&lt;/li&gt;
+          ))}
+        &lt;/ul&gt;
+      )}
+    &lt;/div&gt;
+  );
+}</code></pre>
+
+  <h2>Network Status</h2>
+  <p>Enable <code>notifyOnNetworkStatusChange</code> to re-render on every network status change. The <code>networkStatus</code> value <code>4</code> corresponds to <code>NetworkStatus.refetch</code>.</p>
+
+<pre><code class="language-jsx">import { useQuery, gql, NetworkStatus } from '@apollo/client';
+
+function Dogs() {
+  const { loading, error, data, refetch, networkStatus } = useQuery(GET_DOGS, {
+    notifyOnNetworkStatusChange: true,
+  });
+
+  if (networkStatus === NetworkStatus.refetch) return &lt;p&gt;Refetching...&lt;/p&gt;;
+  if (loading) return &lt;p&gt;Loading...&lt;/p&gt;;
+  if (error) return &lt;p&gt;Error: {error.message}&lt;/p&gt;;
+
+  return (
+    &lt;div&gt;
+      &lt;ul&gt;
+        {data.dogs.map((dog) =&gt; (
+          &lt;li key={dog.id}&gt;{dog.name}&lt;/li&gt;
+        ))}
+      &lt;/ul&gt;
+      &lt;button onClick={() =&gt; refetch()}&gt;Refetch&lt;/button&gt;
+    &lt;/div&gt;
+  );
+}</code></pre>
+
+</div></main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/prism.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-bash.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-jsx.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-typescript.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-graphql.min.js"></script>
+<script src="js/nav.js"></script>
+</body></html>

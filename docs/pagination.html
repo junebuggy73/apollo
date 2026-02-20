@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pagination — Apollo Client React Simplified</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-okaidia.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<header class="site-header">
+  <button class="hamburger" aria-label="Toggle navigation">&#9776;</button>
+  <a href="index.html" class="logo">Apollo Client</a>
+</header>
+
+<div class="overlay"></div>
+
+<aside class="sidebar">
+  <nav>
+    <div class="nav-group">
+      <div class="nav-group-title">Getting Started</div>
+      <a href="index.html">Quick Start</a>
+    </div>
+    <div class="nav-group">
+      <div class="nav-group-title">Core</div>
+      <a href="queries.html">Queries</a>
+      <a href="mutations.html">Mutations</a>
+      <a href="caching.html">Caching</a>
+    </div>
+    <div class="nav-group">
+      <div class="nav-group-title">Advanced</div>
+      <a href="pagination.html" class="active">Pagination</a>
+      <a href="error-handling.html">Error Handling</a>
+      <a href="authentication.html">Authentication</a>
+      <a href="recipes.html">Recipes</a>
+    </div>
+  </nav>
+</aside>
+
+<main class="main"><div class="content">
+
+  <h1>Pagination</h1>
+  <p class="subtitle">Loading more data with fetchMore.</p>
+
+  <!-- fetchMore Basics -->
+  <h2>fetchMore Basics</h2>
+  <p>The <code>fetchMore</code> function returned by <code>useQuery</code> lets you load additional pages and merge them into the existing result.</p>
+
+<pre><code class="language-jsx">import { useQuery, gql } from "@apollo/client";
+
+const FEED_QUERY = gql`
+  query Feed($offset: Int, $limit: Int) {
+    feed(offset: $offset, limit: $limit) {
+      id
+      title
+      author
+    }
+  }
+`;
+
+function FeedList() {
+  const { data, loading, fetchMore } = useQuery(FEED_QUERY, {
+    variables: { offset: 0, limit: 10 },
+  });
+
+  if (loading && !data) return &lt;p&gt;Loading...&lt;/p&gt;;
+
+  return (
+    &lt;div&gt;
+      {data.feed.map((item) =&gt; (
+        &lt;article key={item.id}&gt;
+          &lt;h3&gt;{item.title}&lt;/h3&gt;
+          &lt;p&gt;{item.author}&lt;/p&gt;
+        &lt;/article&gt;
+      ))}
+      &lt;button
+        onClick={() =&gt;
+          fetchMore({
+            variables: { offset: data.feed.length },
+          })
+        }
+      &gt;
+        Load More
+      &lt;/button&gt;
+    &lt;/div&gt;
+  );
+}</code></pre>
+
+  <!-- Offset-Based Pagination -->
+  <h2>Offset-Based Pagination</h2>
+  <p>The <code>offsetLimitPagination</code> helper automatically merges incoming pages into the existing cached list so you don't need a custom merge function.</p>
+
+<pre><code class="language-jsx">import { InMemoryCache } from "@apollo/client";
+import { offsetLimitPagination } from "@apollo/client/utilities";
+
+const cache = new InMemoryCache({
+  typePolicies: {
+    Query: {
+      fields: {
+        feed: offsetLimitPagination(),
+      },
+    },
+  },
+});</code></pre>
+
+  <!-- Cursor-Based Pagination -->
+  <h2>Cursor-Based Pagination</h2>
+  <p>For Relay-style cursor pagination, use <code>relayStylePagination</code> and a query that returns <code>edges</code> and <code>pageInfo</code>.</p>
+
+<pre><code class="language-graphql">query Feed($first: Int, $after: String) {
+  feed(first: $first, after: $after) {
+    edges {
+      node {
+        id
+        title
+        author
+      }
+      cursor
+    }
+    pageInfo {
+      endCursor
+      hasNextPage
+    }
+  }
+}</code></pre>
+
+<pre><code class="language-jsx">import { InMemoryCache } from "@apollo/client";
+import { relayStylePagination } from "@apollo/client/utilities";
+
+const cache = new InMemoryCache({
+  typePolicies: {
+    Query: {
+      fields: {
+        feed: relayStylePagination(),
+      },
+    },
+  },
+});</code></pre>
+
+<pre><code class="language-jsx">function FeedList() {
+  const { data, loading, fetchMore } = useQuery(FEED_QUERY, {
+    variables: { first: 10 },
+  });
+
+  if (loading && !data) return &lt;p&gt;Loading...&lt;/p&gt;;
+
+  const { edges, pageInfo } = data.feed;
+
+  return (
+    &lt;div&gt;
+      {edges.map(({ node }) =&gt; (
+        &lt;article key={node.id}&gt;
+          &lt;h3&gt;{node.title}&lt;/h3&gt;
+          &lt;p&gt;{node.author}&lt;/p&gt;
+        &lt;/article&gt;
+      ))}
+      {pageInfo.hasNextPage && (
+        &lt;button
+          onClick={() =&gt;
+            fetchMore({
+              variables: { after: data.feed.pageInfo.endCursor },
+            })
+          }
+        &gt;
+          Load More
+        &lt;/button&gt;
+      )}
+    &lt;/div&gt;
+  );
+}</code></pre>
+
+  <!-- keyArgs -->
+  <h2>keyArgs</h2>
+  <p>The <code>keyArgs</code> option tells the cache which query arguments identify separate lists vs. which are just for pagination.</p>
+
+<pre><code class="language-jsx">const cache = new InMemoryCache({
+  typePolicies: {
+    Query: {
+      fields: {
+        feed: {
+          keyArgs: ["type"],
+          merge(existing = [], incoming, { args }) {
+            const merged = existing.slice(0);
+            const offset = args?.offset ?? merged.length;
+            for (let i = 0; i &lt; incoming.length; i++) {
+              merged[offset + i] = incoming[i];
+            }
+            return merged;
+          },
+        },
+      },
+    },
+  },
+});</code></pre>
+
+  <div class="callout tip">
+    <strong>Tip:</strong> Pagination arguments like <code>offset</code>, <code>limit</code>, <code>after</code>, and <code>first</code> should <em>not</em> be included in <code>keyArgs</code> -- they control which slice of data to fetch, not which list. Filter arguments like <code>type</code> or <code>category</code> <em>should</em> be <code>keyArgs</code> because <code>feed(type: "HOT")</code> and <code>feed(type: "NEW")</code> are entirely separate lists in the cache.
+  </div>
+
+</div></main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/prism.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-bash.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-jsx.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-typescript.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-graphql.min.js"></script>
+<script src="js/nav.js"></script>
+</body></html>

@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mutations — Apollo Client React Simplified</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-okaidia.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<header class="site-header">
+  <button class="hamburger" aria-label="Toggle navigation">&#9776;</button>
+  <a href="index.html" class="logo">Apollo Client</a>
+</header>
+
+<div class="overlay"></div>
+
+<aside class="sidebar">
+  <nav>
+    <div class="nav-group">
+      <div class="nav-group-title">Getting Started</div>
+      <a href="index.html">Quick Start</a>
+    </div>
+    <div class="nav-group">
+      <div class="nav-group-title">Core</div>
+      <a href="queries.html">Queries</a>
+      <a href="mutations.html" class="active">Mutations</a>
+      <a href="caching.html">Caching</a>
+    </div>
+    <div class="nav-group">
+      <div class="nav-group-title">Advanced</div>
+      <a href="pagination.html">Pagination</a>
+      <a href="error-handling.html">Error Handling</a>
+      <a href="authentication.html">Authentication</a>
+      <a href="recipes.html">Recipes</a>
+    </div>
+  </nav>
+</aside>
+
+<main class="main"><div class="content">
+
+  <h1>Mutations</h1>
+  <p class="subtitle">Modifying data with <code>useMutation</code>.</p>
+
+  <h2>Basic Mutation</h2>
+  <p>The <code>useMutation</code> hook returns a mutate function and a result object with loading and error state.</p>
+
+<pre><code class="language-graphql">const ADD_TODO = gql`
+  mutation AddTodo($text: String!) {
+    addTodo(text: $text) {
+      id
+      text
+      completed
+    }
+  }
+`;</code></pre>
+
+<pre><code class="language-jsx">import { useMutation, gql } from '@apollo/client';
+
+function AddTodoForm() {
+  let input;
+  const [addTodo, { loading, error }] = useMutation(ADD_TODO);
+
+  return (
+    &lt;form
+      onSubmit={(e) =&gt; {
+        e.preventDefault();
+        addTodo({ variables: { text: input.value } });
+        input.value = '';
+      }}
+    &gt;
+      &lt;input ref={(node) =&gt; (input = node)} disabled={loading} /&gt;
+      &lt;button type="submit" disabled={loading}&gt;
+        {loading ? 'Adding...' : 'Add Todo'}
+      &lt;/button&gt;
+      {error &amp;&amp; &lt;p className="error"&gt;Error: {error.message}&lt;/p&gt;}
+    &lt;/form&gt;
+  );
+}</code></pre>
+
+  <h2>Passing Variables</h2>
+  <p>Pass variables inline when calling the mutate function, or set defaults in the hook options.</p>
+
+<pre><code class="language-graphql">const CREATE_USER = gql`
+  mutation CreateUser($name: String!, $email: String!) {
+    createUser(name: $name, email: $email) {
+      id
+      name
+      email
+    }
+  }
+`;</code></pre>
+
+<pre><code class="language-jsx">// Inline variables — pass them when you call the mutate function
+const [createUser] = useMutation(CREATE_USER);
+
+createUser({
+  variables: {
+    name: 'Alice',
+    email: 'alice@example.com',
+  },
+});</code></pre>
+
+<pre><code class="language-jsx">// Default variables — set them in the hook, override per-call if needed
+const [createUser] = useMutation(CREATE_USER, {
+  variables: {
+    name: 'Default Name',
+    email: 'default@example.com',
+  },
+});
+
+// This call merges with the defaults
+createUser({
+  variables: { name: 'Bob' },
+});</code></pre>
+
+  <h2>Refetch After Mutation</h2>
+  <p>Use <code>refetchQueries</code> to re-run one or more queries after a mutation completes.</p>
+
+<pre><code class="language-jsx">const GET_TODOS = gql`
+  query GetTodos {
+    todos {
+      id
+      text
+      completed
+    }
+  }
+`;
+
+function AddTodoForm() {
+  let input;
+  const [addTodo, { loading }] = useMutation(ADD_TODO);
+
+  return (
+    &lt;form
+      onSubmit={(e) =&gt; {
+        e.preventDefault();
+        addTodo({
+          variables: { text: input.value },
+          refetchQueries: [{ query: GET_TODOS }],
+        });
+        input.value = '';
+      }}
+    &gt;
+      &lt;input ref={(node) =&gt; (input = node)} /&gt;
+      &lt;button type="submit" disabled={loading}&gt;Add Todo&lt;/button&gt;
+    &lt;/form&gt;
+  );
+}</code></pre>
+
+  <div class="callout">
+    <strong>Note:</strong> <code>refetchQueries</code> triggers a new network request for each listed query. For large lists or frequent mutations, consider updating the cache directly instead.
+  </div>
+
+  <h2>Updating the Cache Directly</h2>
+  <p>The <code>update</code> function gives you direct access to the cache after a mutation, letting you insert or modify data without a network round-trip.</p>
+
+<pre><code class="language-jsx">const [addTodo] = useMutation(ADD_TODO, {
+  update(cache, { data: { addTodo } }) {
+    const existing = cache.readQuery({ query: GET_TODOS });
+    cache.writeQuery({
+      query: GET_TODOS,
+      data: {
+        todos: [...existing.todos, addTodo],
+      },
+    });
+  },
+});</code></pre>
+
+  <h2>Optimistic UI</h2>
+  <p>Provide an <code>optimisticResponse</code> so the cache updates immediately, before the server responds.</p>
+
+<pre><code class="language-jsx">const [addTodo] = useMutation(ADD_TODO, {
+  optimisticResponse: {
+    addTodo: {
+      __typename: 'Todo',
+      id: 'temp-id',
+      text: 'Optimistic todo',
+      completed: false,
+    },
+  },
+  update(cache, { data: { addTodo } }) {
+    const existing = cache.readQuery({ query: GET_TODOS });
+    cache.writeQuery({
+      query: GET_TODOS,
+      data: {
+        todos: [...existing.todos, addTodo],
+      },
+    });
+  },
+});</code></pre>
+
+  <div class="callout tip">
+    <strong>Tip:</strong> The UI updates instantly with the optimistic data. When the server responds, Apollo Client automatically replaces the temporary result with the real one. If the mutation fails, the optimistic update is rolled back.
+  </div>
+
+</div></main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/prism.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-bash.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-jsx.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-typescript.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-graphql.min.js"></script>
+<script src="js/nav.js"></script>
+</body></html>
